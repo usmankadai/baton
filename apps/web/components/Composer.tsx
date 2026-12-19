@@ -31,7 +31,7 @@ export function Composer({ isDriver, running, send }: Props) {
         autoFocus
         value={text}
         onChange={(e) => setText(e.target.value)}
-        placeholder={running ? "Redirect the agent mid-task…" : "Tell the agent what to build…"}
+        placeholder={running ? "Redirect the agent mid-task…" : "Ask a research question…"}
       />
       <button type="submit">{running ? "Redirect" : "Send"}</button>
       {running && (

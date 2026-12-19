@@ -13,7 +13,7 @@
 
 * { box-sizing: border-box; }
 body { margin: 0; }
-button, input { font: inherit; }
+button, input, textarea { font: inherit; }
 
 button {
   border: 0;
@@ -24,6 +24,9 @@ button {
   cursor: pointer;
 }
 button.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+button.small { padding: 0.25rem 0.6rem; font-size: 0.8rem; }
+button.danger { background: #d62828; color: white; }
+button:disabled { opacity: 0.4; cursor: not-allowed; }
 input {
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -35,6 +38,7 @@ input {
 .badge { font-size: 0.75rem; padding: 0.1rem 0.5rem; border-radius: 999px; background: var(--line); }
 .badge.live { background: var(--accent); color: white; }
 .badge.warn { background: #f3a712; color: black; }
+.badge.writing { background: var(--agent); color: white; animation: pulse 1.5s ease-in-out infinite; }
 
 .landing { max-width: 28rem; margin: 20vh auto; display: grid; gap: 1rem; padding: 1rem; }
 .landing form { display: flex; gap: 0.5rem; }
@@ -72,10 +76,31 @@ input {
 .row.handoff .what { background: #fff8e6; border-radius: 8px; padding: 0.5rem; }
 .row.error .what { color: #d62828; }
 
-.preview { display: flex; flex-direction: column; height: 100%; }
-.preview-bar { padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--line); font-family: ui-monospace, monospace; font-size: 0.8rem; display: flex; gap: 0.5rem; }
-.preview iframe { flex: 1; border: 0; width: 100%; background: white; }
-.preview .empty { flex: 1; display: grid; place-items: center; }
+.document { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.doc-toolbar { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--line); }
+.doc-label { font-size: 0.8rem; color: var(--muted); }
+.spacer { flex: 1; }
+.doc-scroll { flex: 1; overflow-y: auto; min-height: 0; }
+.document .empty { height: 100%; display: grid; place-items: center; padding: 2rem; text-align: center; }
+.doc-page { max-width: 46rem; margin: 0 auto; padding: 1.5rem 2rem 3rem; line-height: 1.6; }
+.doc-title { font-size: 1.6rem; line-height: 1.25; margin: 0 0 1.5rem; }
+
+.doc-section { padding: 0.75rem 0 1.25rem; border-top: 1px solid var(--line); }
+.doc-section.locked { background: linear-gradient(90deg, #eef0f7, transparent); border-radius: 8px; padding-left: 0.75rem; }
+.section-head { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.section-head h2 { font-size: 1.15rem; margin: 0.25rem 0; }
+.section-actions { margin-left: auto; display: flex; gap: 0.25rem; }
+.section-body a { color: var(--agent); }
+.section-body p { margin: 0.5rem 0; }
+
+.section-editor { display: grid; gap: 0.5rem; margin-top: 0.5rem; }
+.section-editor textarea { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 0.75rem; line-height: 1.5; resize: vertical; }
+.editor-actions { display: flex; gap: 0.5rem; align-items: center; justify-content: flex-end; font-size: 0.8rem; }
+.editor-actions .muted { margin-right: auto; }
+
+.sources { font-size: 0.8rem; color: var(--muted); margin: 0.75rem 0 0; padding-left: 1.5rem; }
+.sources a { color: var(--ink); }
+.source-url { word-break: break-all; }
 
 .composer { display: flex; gap: 0.5rem; padding: 0.75rem 1rem; border-top: 1px solid var(--line); background: var(--panel); }
 .composer input { flex: 1; }
@@ -83,6 +108,20 @@ input {
 .toast { position: fixed; bottom: 5rem; left: 50%; transform: translateX(-50%); background: var(--ink); color: white; padding: 0.5rem 1rem; border-radius: 8px; }
 
 @keyframes blink { 50% { opacity: 0; } }
+@keyframes pulse { 50% { opacity: 0.6; } }
+
+/* Download PDF prints the document alone. */
+@media print {
+  :root { background: white; }
+  .room { display: block; height: auto; }
+  .room-header, .driver-bar, .timeline-panel, .composer, .doc-toolbar, .section-actions, .toast, .badge { display: none !important; }
+  .room-body { display: block; padding: 0; }
+  .panel, .document, .doc-scroll { border: 0; overflow: visible; height: auto; display: block; }
+  .doc-page { max-width: none; padding: 0; }
+  .doc-section { break-inside: avoid-page; }
+  .doc-section.locked { background: none; padding-left: 0; }
+  .section-body a { color: inherit; text-decoration: none; }
+}
 
 @media (max-width: 800px) {
   .room-body { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }

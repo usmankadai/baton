@@ -1,16 +1,17 @@
 import { randomUUID } from "node:crypto";
-import type Anthropic from "@anthropic-ai/sdk";
 import {
   deriveView,
+  sectionChangeBlocked,
   type ClientMessage,
   type ControlReason,
   type Participant,
   type RoomEvent,
   type RoomEventInput,
   type ServerMessage,
+  type Source,
 } from "@baton/shared";
 import { WebSocket } from "ws";
-import { Agent } from "./agent";
+import { Agent, type ModelClient } from "./agent";
 import { COLORS, config } from "./config";
 import { writeHandoff } from "./handoff";
 import type { TurnBudget } from "./limits";
@@ -33,14 +34,25 @@ export class Room {
 
   constructor(
     readonly id: string,
-    private readonly ai: Anthropic,
+    private readonly ai: ModelClient,
     private readonly budget: TurnBudget,
   ) {
     this.agent = new Agent(ai, {
-      emit: (e) => this.emit(e),
+      emit: (e) => {
+        this.emit(e);
+        // However a run ends (done, stopped, failed), the agent lets go of what it held.
+        if (e.kind === "status" && e.status === "idle") this.releaseAgentLocks();
+      },
       delta: (text) => this.broadcast({ t: "delta", text }),
-      files: () => this.view.files,
-      write: (path, content) => this.emit({ kind: "file_written", path, content, actor: null }),
+      view: () => this.view,
+      newSectionId: () => `s${randomUUID().slice(0, 8)}`,
+      // The agent may hold several sections at once (it often claims them in parallel);
+      // every lock it still holds is released when its run ends.
+      lock: (sectionId, title) => this.emit({ kind: "section_locked", sectionId, title, actor: null }),
+      write: (sectionId: string, title: string, body: string, sources: Source[]) => {
+        this.emit({ kind: "section_written", sectionId, title, body, sources, actor: null });
+        this.emit({ kind: "section_unlocked", sectionId, actor: null });
+      },
       refuseTurn: () => {
         const decision = this.budget.take(this.id);
         return decision.ok ? null : decision.reason;
@@ -137,6 +149,55 @@ export class Room {
       case "release_control":
         void this.setDriver(queue[0] ?? null, "released");
         return;
+      case "edit_section":
+      case "delete_section":
+      case "move_section":
+        return this.changeSection(from, name, msg);
+    }
+  }
+
+  /* ---------------- the document ---------------- */
+
+  /**
+   * The driver's changes to a section. The lock and version checks are the
+   * paragraph-level version of the driver's seat: one writer per section at a
+   * time, and no edit lands on top of a version its author never saw.
+   */
+  private changeSection(
+    from: string,
+    name: string,
+    msg: Extract<ClientMessage, { t: "edit_section" | "delete_section" | "move_section" }>,
+  ) {
+    const section = this.view.sections.find((s) => s.id === msg.sectionId);
+    const blocked =
+      msg.t === "move_section"
+        ? section
+          ? null
+          : "That section no longer exists."
+        : sectionChangeBlocked(section, msg.t === "edit_section" ? msg.baseVersion : undefined);
+    if (blocked || !section) return this.send(from, { t: "notice", message: blocked ?? "That section no longer exists." });
+
+    switch (msg.t) {
+      case "edit_section":
+        this.emit({ kind: "section_edited", sectionId: section.id, body: msg.body, actor: from });
+        this.agent.note(
+          `${name} edited the section "${section.title}" (${section.id}, now v${section.version + 1}). Call read_document before you change it.`,
+        );
+        return;
+      case "delete_section":
+        this.emit({ kind: "section_deleted", sectionId: section.id, actor: from });
+        this.agent.note(`${name} deleted the section "${section.title}" (${section.id}).`);
+        return;
+      case "move_section":
+        this.emit({ kind: "section_moved", sectionId: section.id, position: msg.position, actor: from });
+        return;
+    }
+  }
+
+  /** Unlock every section the agent still holds. */
+  private releaseAgentLocks() {
+    for (const s of this.view.sections) {
+      if (s.lockedBy === "agent") this.emit({ kind: "section_unlocked", sectionId: s.id, actor: null });
     }
   }
 
