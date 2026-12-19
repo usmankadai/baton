@@ -145,3 +145,17 @@ test("leaving and rejoining keeps the document, and the returning person gets th
   assert.equal(room.view.sections[0]?.body, "First draft.");
   assert.equal(model.requests.length, 3, "rejoining doesn't start the agent again");
 });
+
+test("a section never shows citation markup copied from search results", async () => {
+  const { room, anaId, idle } = setup([
+    [toolUse("begin_section", { title: "Launch" })],
+    (params) => {
+      const id = /section (s\w+)/.exec(lastToolResult(params))?.[1] ?? "missing";
+      return [toolUse("write_section", { section_id: id, title: "Launch", body: 'It launched <cite index="1-1">in 2007</cite>.', sources: [] })];
+    },
+    [text("Done.")],
+  ]);
+  room.handle(anaId, { t: "prompt", text: "Write it" });
+  await until(idle, "the agent to finish");
+  assert.equal(room.view.sections[0]?.body, "It launched in 2007.");
+});
