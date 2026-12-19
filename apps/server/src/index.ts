@@ -4,11 +4,12 @@ import { ClientMessage, type ServerMessage } from "@baton/shared";
 import { WebSocketServer } from "ws";
 import { config } from "./config";
 import { isOriginAllowed, TurnBudget } from "./limits";
+import { RoomRegistry } from "./registry";
 import { Room } from "./room";
 
 const ai = new Anthropic(); // reads ANTHROPIC_API_KEY
-const rooms = new Map<string, Room>();
 const budget = new TurnBudget(config.maxTurnsPerRoom, config.maxTurnsPerDay);
+const rooms = new RoomRegistry((id) => new Room(id, ai, budget), config.emptyRoomTtlMs);
 
 // Plain HTTP answers health checks; WebSocket upgrades are checked before they reach a room.
 const server = createServer((_req, res) => {
@@ -29,11 +30,7 @@ wss.on("connection", (ws, req) => {
   const url = new URL(req.url ?? "/", "http://localhost");
   const roomId = (url.searchParams.get("room") ?? "lobby").slice(0, 64);
 
-  let room = rooms.get(roomId);
-  if (!room) {
-    room = new Room(roomId, ai, budget);
-    rooms.set(roomId, room);
-  }
+  const room = rooms.open(roomId);
 
   let participantId: string | null = null;
 
@@ -57,11 +54,7 @@ wss.on("connection", (ws, req) => {
 
   ws.on("close", () => {
     if (participantId) room.leave(participantId);
-    if (room.isEmpty) {
-      // Demo behaviour: rooms live in memory and vanish when everyone leaves.
-      room.dispose();
-      rooms.delete(roomId);
-    }
+    rooms.left(roomId);
   });
 });
 
@@ -73,4 +66,5 @@ server.listen(config.port, () => {
       : "ALLOWED_ORIGINS is not set: accepting rooms from any origin",
   );
   console.log(`Agent turns: ${config.maxTurnsPerRoom} per room, ${config.maxTurnsPerDay} per day`);
+  console.log(`Empty rooms are kept for ${config.emptyRoomTtlMs / 60_000} minutes`);
 });

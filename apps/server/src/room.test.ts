@@ -129,3 +129,19 @@ test("the agent can claim two sections in one step and write both", async () => 
     [["One", "First.", null], ["Two", "Second.", null]],
   );
 });
+
+test("leaving and rejoining keeps the document, and the returning person gets the seat back", async () => {
+  const { room, model, anaId, benId, idle } = setup(writeIntro);
+  room.handle(anaId, { t: "prompt", text: "Write an intro" });
+  await until(idle, "the agent to finish");
+
+  room.leave(anaId);
+  room.leave(benId);
+  assert.equal(room.isEmpty, true);
+
+  const back = fakeSocket();
+  const anaAgain = room.join(back.ws, "Ana").id;
+  assert.equal(room.view.driverId, anaAgain);
+  assert.equal(room.view.sections[0]?.body, "First draft.");
+  assert.equal(model.requests.length, 3, "rejoining doesn't start the agent again");
+});
