@@ -42,7 +42,7 @@ export const tools: Anthropic.ToolUnion[] = [
   {
     name: "write_section",
     description:
-      "Write a section you claimed with begin_section, then release it. The body is Markdown; cite with [1], [2]… numbered into `sources`. Only URLs returned by your web searches in this session are accepted as sources.",
+      "Write a section you claimed with begin_section, then release it. The body is Markdown; cite with [1], [2]… numbered into `sources`, never with <cite> tags. Only URLs returned by your web searches in this session are accepted as sources.",
     input_schema: {
       type: "object",
       properties: {
@@ -105,7 +105,8 @@ export function runTool(name: string, input: unknown, ctx: ToolContext): ToolOut
       }
 
       case "write_section": {
-        const { section_id, title, body, sources } = WriteInput.parse(input);
+        const { section_id, title, body: rawBody, sources } = WriteInput.parse(input);
+        const body = stripCiteTags(rawBody);
         const section = ctx.view().sections.find((s) => s.id === section_id);
         if (section?.lockedBy !== "agent") {
           return fail(`Section ${section_id} is not claimed. Call begin_section first.`);
@@ -122,6 +123,15 @@ export function runTool(name: string, input: unknown, ctx: ToolContext): ToolOut
   } catch (err) {
     return fail(err instanceof Error ? err.message : String(err));
   }
+}
+
+/**
+ * Web search results carry their own citation markup (<cite index="1-1">…</cite>),
+ * and the model sometimes copies it into a section. Readers should never see it,
+ * so drop the tags and keep the words inside them. Citations in Baton are [n].
+ */
+export function stripCiteTags(body: string): string {
+  return body.replace(/<\/?cite\b[^>]*>/gi, "");
 }
 
 /**
