@@ -17,6 +17,8 @@ Most agent tools are single-player: you and the agent in a private window. Baton
 - **Mid-task redirect:** while the agent runs, the driver's next message interrupts the current step, and the agent changes course immediately.
 - **Handoff notes:** when the seat changes hands, the agent summarises the goal, progress and open items for the new driver.
 - **Replay:** scrub back through the session. The timeline and the document both rewind to that moment, human edits included.
+- **Start from a question:** the home page is a question box. Asking opens a new room with that question already running. The activity log sits in a side panel you can hide.
+- **Light and dark:** follows the system setting, with a switch in the avatar menu. The baton-pass logo plays when the page loads, loops while the agent works, and plays once whenever the driver's seat changes hands.
 
 ## Architecture
 
@@ -34,7 +36,7 @@ Most agent tools are single-player: you and the agent in a private window. Baton
 ```
 packages/shared   protocol types, zod schemas, deriveView()
 apps/server       WebSocket room server, agent loop, tools, handoff notes, limits
-apps/web          Next.js client: timeline, document, editor, export, presence, scrubber
+apps/web          Next.js client: home, document, editor, export, activity log, presence, themes
 ```
 
 ### Design decisions
@@ -98,6 +100,10 @@ I also set a monthly spend limit on the API key itself.
 - Only the driver edits the document. Two people typing in the same section at once would need a CRDT.
 - Citations are checked against the pages the searches returned, not against what those pages say. The agent is told to cite only what a source supports, and the sources are there to check.
 - The PDF comes from the browser's print dialog ("Save as PDF"), so its look depends a little on the browser.
+
+## Credits
+
+The hands in the logo animation are from [Noto Emoji](https://github.com/googlefonts/noto-emoji) by Google, under the Apache License 2.0. I mirrored one, added the baton and animated them. Details are in `apps/web/third-party/noto-emoji.md`.
 
 ## Roadmap
 
