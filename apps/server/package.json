@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@baton/shared": "*",
     "@anthropic-ai/sdk": "^1.23.0",
     "ws": "^8.23.4",
     "zod": "^4.6.7"
