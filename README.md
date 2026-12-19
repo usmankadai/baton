@@ -90,12 +90,13 @@ Every room spends the host's Anthropic API key, so a public deployment sets two 
 - `ALLOWED_ORIGINS`: the web app's origin(s). Other origins get a 403 before they reach a room. A `*` matches within one host label, which covers preview URLs. This stops other sites from using the server, but not scripts that fake the header, which is why the second guard exists.
 - `MAX_TURNS_PER_ROOM` (default 40) and `MAX_TURNS_PER_DAY` (default 300): caps on model calls. When a cap is hit, the agent stops and the room sees why. The daily cap is the real bound on spend, because anyone can open a new room.
 - `MAX_SEARCHES_PER_TURN` (default 5): web searches cost money on top of tokens, and their results stay in the conversation as input tokens.
+- `EMPTY_ROOM_TTL_MINUTES` (default 10): how long a room is kept after its last person leaves. A refresh, a dropped connection or closing the tab by mistake comes back to the same room, and a running agent finishes its work. Set it to 0 to delete empty rooms straight away.
 
 I also set a monthly spend limit on the API key itself.
 
 ## Limits (on purpose, for now)
 
-- Rooms live in memory and disappear when everyone leaves.
+- Rooms live in memory. An empty room is kept for 10 minutes, then deleted, and a server restart or redeploy loses every room.
 - No auth: names are self-declared.
 - Only the driver edits the document. Two people typing in the same section at once would need a CRDT.
 - Citations are checked against the pages the searches returned, not against what those pages say. The agent is told to cite only what a source supports, and the sources are there to check.
