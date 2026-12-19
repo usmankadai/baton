@@ -13,6 +13,7 @@ import { WebSocket } from "ws";
 import { Agent } from "./agent";
 import { COLORS, config } from "./config";
 import { writeHandoff } from "./handoff";
+import type { TurnBudget } from "./limits";
 
 type Connection = { ws: WebSocket; participant: Participant };
 
@@ -33,12 +34,17 @@ export class Room {
   constructor(
     readonly id: string,
     private readonly ai: Anthropic,
+    private readonly budget: TurnBudget,
   ) {
     this.agent = new Agent(ai, {
       emit: (e) => this.emit(e),
       delta: (text) => this.broadcast({ t: "delta", text }),
       files: () => this.view.files,
       write: (path, content) => this.emit({ kind: "file_written", path, content, actor: null }),
+      refuseTurn: () => {
+        const decision = this.budget.take(this.id);
+        return decision.ok ? null : decision.reason;
+      },
     });
     this.idleTimer = setInterval(() => this.passSeatIfDriverIdle(), 5_000);
   }
@@ -54,6 +60,7 @@ export class Room {
   dispose() {
     clearInterval(this.idleTimer);
     this.agent.stop();
+    this.budget.forget(this.id);
   }
 
   /* ---------------- connections ---------------- */

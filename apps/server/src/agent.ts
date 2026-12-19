@@ -13,6 +13,8 @@ const SYSTEM = `You are an AI agent working inside a shared, live room. Several 
 export type AgentHooks = ToolContext & {
   emit: (event: RoomEventInput) => void;
   delta: (text: string) => void;
+  /** Asked before every model call. Returns a reason to refuse, or null to go ahead. */
+  refuseTurn: () => string | null;
 };
 
 /**
@@ -63,6 +65,13 @@ export class Agent {
     try {
       while (!this.stopped) {
         this.flushPending();
+
+        const refusal = this.hooks.refuseTurn();
+        if (refusal) {
+          this.pending = [];
+          this.hooks.emit({ kind: "error", message: refusal, actor: null });
+          break;
+        }
 
         const abort = new AbortController();
         this.abort = abort;

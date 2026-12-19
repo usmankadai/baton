@@ -1,13 +1,29 @@
+import { createServer } from "node:http";
 import Anthropic from "@anthropic-ai/sdk";
 import { ClientMessage, type ServerMessage } from "@baton/shared";
 import { WebSocketServer } from "ws";
 import { config } from "./config";
+import { isOriginAllowed, TurnBudget } from "./limits";
 import { Room } from "./room";
 
 const ai = new Anthropic(); // reads ANTHROPIC_API_KEY
 const rooms = new Map<string, Room>();
+const budget = new TurnBudget(config.maxTurnsPerRoom, config.maxTurnsPerDay);
 
-const wss = new WebSocketServer({ port: config.port });
+// Plain HTTP answers health checks; WebSocket upgrades are checked before they reach a room.
+const server = createServer((_req, res) => {
+  res.writeHead(200, { "content-type": "text/plain" });
+  res.end("Baton room server\n");
+});
+const wss = new WebSocketServer({ noServer: true });
+
+server.on("upgrade", (req, socket, head) => {
+  if (!isOriginAllowed(req.headers.origin, config.allowedOrigins)) {
+    socket.end("HTTP/1.1 403 Forbidden\r\n\r\n");
+    return;
+  }
+  wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws, req));
+});
 
 wss.on("connection", (ws, req) => {
   const url = new URL(req.url ?? "/", "http://localhost");
@@ -15,7 +31,7 @@ wss.on("connection", (ws, req) => {
 
   let room = rooms.get(roomId);
   if (!room) {
-    room = new Room(roomId, ai);
+    room = new Room(roomId, ai, budget);
     rooms.set(roomId, room);
   }
 
@@ -49,4 +65,12 @@ wss.on("connection", (ws, req) => {
   });
 });
 
-console.log(`Baton room server listening on ws://localhost:${config.port}`);
+server.listen(config.port, () => {
+  console.log(`Baton room server listening on ws://localhost:${config.port}`);
+  console.log(
+    config.allowedOrigins.length
+      ? `Accepting rooms from: ${config.allowedOrigins.join(", ")}`
+      : "ALLOWED_ORIGINS is not set: accepting rooms from any origin",
+  );
+  console.log(`Agent turns: ${config.maxTurnsPerRoom} per room, ${config.maxTurnsPerDay} per day`);
+});

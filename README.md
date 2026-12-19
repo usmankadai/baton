@@ -63,7 +63,21 @@ npm run dev
 
 Open http://localhost:3000, create a room, then open the same link in a second browser (or a private window) as a different person.
 
-`npm run typecheck` checks all three packages.
+`npm run typecheck` checks all three packages. `npm test` runs the unit tests.
+
+## Deploying
+
+The two apps deploy separately, because the room server is a long-running process that holds WebSocket connections and rooms in memory.
+
+- **Web (`apps/web`) on Vercel:** root directory `apps/web`, and `NEXT_PUBLIC_WS_URL` set to the room server's `wss://` address.
+- **Room server (`apps/server`) on Render (or any host that runs a Node process):** build `npm ci`, start `npm run start -w @baton/server`, from the repo root so the shared package is installed.
+
+Every room spends the host's Anthropic API key, so a public deployment sets two guards on the server:
+
+- `ALLOWED_ORIGINS`: the web app's origin(s). Other origins get a 403 before they reach a room. A `*` matches within one host label, which covers preview URLs. This stops other sites from using the server, but not scripts that fake the header, which is why the second guard exists.
+- `MAX_TURNS_PER_ROOM` (default 40) and `MAX_TURNS_PER_DAY` (default 300): caps on model calls. When a cap is hit, the agent stops and the room sees why. The daily cap is the real bound on spend, because anyone can open a new room.
+
+I also set a monthly spend limit on the API key itself.
 
 ## Limits (on purpose, for now)
 
