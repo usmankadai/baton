@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { inlineRuns, linkCitations, markdownBlocks } from "./markdown";
+import { inlineRuns, linkCitations, markdownBlocks, plainText } from "./markdown";
 
 const sources = [
   { url: "https://a.com", title: "A" },
@@ -33,4 +33,9 @@ test("inline markdown becomes bold and italic runs, and links keep their label",
     { text: "italic", bold: false, italic: true },
     { text: " link code.", bold: false, italic: false },
   ]);
+});
+
+test("the activity log drops emphasis markers but keeps list stars and maths", () => {
+  assert.equal(plainText("- **Launch date:** 23 April 1982, _later_ *cheaper*"), "- Launch date: 23 April 1982, _later_ cheaper");
+  assert.equal(plainText("2 * 3 * 4 and __both__"), "2 * 3 * 4 and both");
 });

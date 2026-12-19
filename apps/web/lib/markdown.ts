@@ -75,3 +75,12 @@ export function inlineRuns(text: string): Run[] {
   if (last < plain.length) runs.push({ text: plain.slice(last), bold: false, italic: false });
   return runs;
 }
+
+/**
+ * The log shows the agent's chat as plain text, so drop Markdown emphasis
+ * markers rather than show raw asterisks. As in Markdown, a single * only
+ * counts as emphasis with no space just inside it, so "2 * 3" is left alone.
+ */
+export function plainText(markdown: string): string {
+  return markdown.replace(/(\*\*|__)(.+?)\1/g, "$2").replace(/(^|[^*\w])\*(?!\s)([^*\n]*?[^\s*])\*(?!\w)/g, "$1$2");
+}

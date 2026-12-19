@@ -1,6 +1,7 @@
 "use client";
 
 import type { RoomEvent } from "@baton/shared";
+import { plainText } from "@/lib/markdown";
 import { useEffect, useRef } from "react";
 
 type Props = {
@@ -34,7 +35,7 @@ export function Timeline({ events, upTo, names, liveText }: Props) {
       {liveText && (
         <li className="row agent streaming">
           <span className="who">agent</span>
-          <span className="what">{liveText}</span>
+          <span className="what">{plainText(liveText)}</span>
         </li>
       )}
       <div ref={endRef} />
@@ -63,7 +64,7 @@ function describe(e: RoomEvent, names: Record<string, string>, titles: Map<strin
     case "stopped":
       return { who: who(e.actor), text: "stopped the agent", tone: "system" };
     case "agent_text":
-      return { who: "agent", text: e.text, tone: "agent" };
+      return { who: "agent", text: plainText(e.text), tone: "agent" };
     case "tool_call":
       if (QUIET_TOOLS.has(e.name)) return null;
       return { who: "agent", text: e.name === "read_document" ? "⚙ read the document" : `⚙ ${e.name}`, tone: "tool" };
@@ -107,3 +108,4 @@ function sectionTitles(events: RoomEvent[]): Map<string, string> {
   }
   return titles;
 }
+

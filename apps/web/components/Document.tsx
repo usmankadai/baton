@@ -73,7 +73,7 @@ export function Document({ title, sections, replaying, isDriver, meId, names, se
             ))}
           </div>
         ) : (
-          <div className="empty muted">No document yet. The driver asks a research question to start one.</div>
+          <div className="empty muted">The agent is researching. Sections appear here as it writes them.</div>
         )}
       </div>
     </div>
