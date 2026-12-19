@@ -80,8 +80,34 @@ const WriteInput = z.object({
   section_id: z.string().min(1).max(64),
   title,
   body: z.string().max(MAX_SECTION_CHARS),
-  sources: z.array(z.object({ url: z.string().max(2000), title: z.string().max(300) })).max(30),
+  // The model sometimes sends this list as a JSON string; accept that rather than fail the write.
+  sources: z.preprocess(
+    parseIfString,
+    z.array(z.object({ url: z.string().max(2000), title: z.string().max(300) })).max(30),
+  ),
 });
+
+function parseIfString(value: unknown): unknown {
+  if (typeof value !== "string") return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return value;
+  }
+}
+
+/**
+ * One readable line for bad tool input, such as
+ * "Invalid input. sources: expected array, received string". The model reads it
+ * to fix its next call, and everyone in the room sees it in the activity log.
+ */
+export function describeInvalid(err: z.ZodError): string {
+  const problems = err.issues.map((issue) => {
+    const where = issue.path.length ? issue.path.join(".") : "input";
+    return `${where}: ${issue.message.replace(/^Invalid input: /, "")}`;
+  });
+  return `Invalid input. ${problems.join("; ")}`;
+}
 
 export function runTool(name: string, input: unknown, ctx: ToolContext): ToolOutcome {
   try {
@@ -121,6 +147,7 @@ export function runTool(name: string, input: unknown, ctx: ToolContext): ToolOut
         return fail(`Unknown tool: ${name}`);
     }
   } catch (err) {
+    if (err instanceof z.ZodError) return fail(describeInvalid(err));
     return fail(err instanceof Error ? err.message : String(err));
   }
 }

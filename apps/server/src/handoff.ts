@@ -50,13 +50,30 @@ export async function writeHandoff(
   try {
     const res = await ai.messages.create({
       model: config.model,
-      max_tokens: 300,
+      max_tokens: 600,
       system:
-        "You write handoff notes for a shared AI research session. Write at most 3 short bullet points: what the question is, what the document covers so far (including any sections people edited), and what is still open. Plain text, no preamble.",
+        "You write handoff notes for a shared AI research session. Write at most 3 short bullet points, under 90 words in all: what the question is, what the document covers so far (including any sections people edited), and what is still open. Plain text, no preamble.",
       messages: [{ role: "user", content: `${names[newDriver] ?? "Someone"} is taking over. Session so far:\n\n${transcript}` }],
     });
-    return res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("\n").trim();
+    const note = res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("\n");
+    return finishNote(note, res.stop_reason);
   } catch {
     return "Handoff summary unavailable. Scroll the timeline to catch up.";
   }
+}
+
+/**
+ * If the model ran out of room mid-note, end the note at its last complete
+ * sentence instead of showing a half-written line like "- Still".
+ */
+export function finishNote(note: string, stopReason: string | null): string {
+  const text = note.trim();
+  if (stopReason !== "max_tokens") return text;
+
+  const lines = text.split("\n");
+  const last = lines.pop() ?? "";
+  const ends = [...last.matchAll(/[.!?](?=\s|$)/g)];
+  const cut = ends.at(-1)?.index;
+  if (cut !== undefined) lines.push(last.slice(0, cut + 1));
+  return lines.join("\n").trim() || text;
 }
