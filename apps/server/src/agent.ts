@@ -1,13 +1,16 @@
-import Anthropic from "@anthropic-ai/sdk";
+import type Anthropic from "@anthropic-ai/sdk";
 import type { RoomEventInput } from "@baton/shared";
 import { config } from "./config";
 import { runTool, tools, type ToolContext } from "./tools";
 
-const SYSTEM = `You are an AI agent working inside a shared, live room. Several people can watch you and one of them (the driver) can instruct you at a time.
+const SYSTEM = `You are a research agent working inside a shared, live room. Several people watch you and one of them (the driver) can instruct you at a time.
 
-- Every instruction is prefixed with the speaker's name.
+- Every instruction is prefixed with the speaker's name. Refer to people by name, or as "they".
 - An instruction marked REDIRECT arrived while you were mid-task. It overrides your earlier plan, so adjust straight away rather than finishing the old approach.
-- Your job is to build a small website. index.html is rendered live for the whole room; keep it self-contained.
+- Your job is to research the driver's question on the web and write a clear, well-sourced document, one section at a time.
+- To write a section: begin_section, then write_section. Keep sections focused; a typical document has 3 to 6.
+- Cite every factual claim with [n], numbered into that section's sources. Only cite pages your web searches returned.
+- People can edit sections. You will be told when they do. Before rewriting a section, read_document and keep their changes unless asked otherwise.
 - Before each tool call, say in one short sentence what you are about to do, so watchers can follow along.`;
 
 export type AgentHooks = ToolContext & {
@@ -16,6 +19,9 @@ export type AgentHooks = ToolContext & {
   /** Asked before every model call. Returns a reason to refuse, or null to go ahead. */
   refuseTurn: () => string | null;
 };
+
+/** The one method of the Anthropic client the agent uses, so tests can pass a fake. */
+export type ModelClient = Pick<Anthropic, "messages">;
 
 /**
  * One long-lived conversation per room.
@@ -29,12 +35,16 @@ export type AgentHooks = ToolContext & {
 export class Agent {
   private messages: Anthropic.MessageParam[] = [];
   private pending: string[] = [];
+  /** Things the agent should know at its next turn (human edits) that don't start a run. */
+  private notes: string[] = [];
+  /** The last message is a turn the API paused (long searches) and expects back unchanged. */
+  private paused = false;
   private abort: AbortController | null = null;
   private stopped = false;
   private running = false;
 
   constructor(
-    private readonly ai: Anthropic,
+    private readonly ai: ModelClient,
     private readonly hooks: AgentHooks,
   ) {}
 
@@ -48,6 +58,11 @@ export class Agent {
     this.stopped = false; // a new instruction cancels a stop that has not finished yet
     if (this.running) this.abort?.abort();
     else void this.loop();
+  }
+
+  /** Tell the agent something at its next turn without starting or interrupting it. */
+  note(text: string) {
+    this.notes.push(text);
   }
 
   /** Cancel the current step and drop anything queued. */
@@ -64,7 +79,7 @@ export class Agent {
 
     try {
       while (!this.stopped) {
-        this.flushPending();
+        this.prepareNextRequest();
 
         const refusal = this.hooks.refuseTurn();
         if (refusal) {
@@ -93,11 +108,20 @@ export class Agent {
         }
 
         this.messages.push({ role: "assistant", content: message.content });
+        this.paused = message.stop_reason === "pause_turn";
 
         const results: Anthropic.ToolResultBlockParam[] = [];
+        const queries = new Map<string, string>();
         for (const block of message.content) {
           if (block.type === "text" && block.text.trim()) {
             this.hooks.emit({ kind: "agent_text", text: block.text, actor: null });
+          }
+          if (block.type === "server_tool_use" && block.name === "web_search") {
+            queries.set(block.id, searchQuery(block.input));
+          }
+          if (block.type === "web_search_tool_result") {
+            const urls = Array.isArray(block.content) ? block.content.map((r) => r.url) : [];
+            this.hooks.emit({ kind: "search_ran", query: queries.get(block.tool_use_id) ?? "", urls, actor: null });
           }
           if (block.type === "tool_use") {
             this.hooks.emit({ kind: "tool_call", callId: block.id, name: block.name, input: block.input, actor: null });
@@ -111,6 +135,9 @@ export class Agent {
             });
           }
         }
+
+        // The API paused a long search turn: send it straight back to continue.
+        if (this.paused) continue;
 
         if (results.length) {
           this.messages.push({ role: "user", content: results });
@@ -130,13 +157,30 @@ export class Agent {
   }
 
   /**
-   * Move queued instructions into the history. If the last message is already
-   * a user turn (tool results, or a prompt whose reply was interrupted), we
-   * append to it so roles keep alternating.
+   * Get the history ready for the next request.
+   *
+   * A paused turn must go back unchanged, so nothing is added to it. If a new
+   * instruction arrived during the pause, the paused turn is dropped instead
+   * (the redirect replaces that research) and the instruction is sent.
+   */
+  private prepareNextRequest() {
+    if (this.paused) {
+      if (!this.pending.length) return;
+      this.messages.pop();
+      this.paused = false;
+    }
+    this.flushPending();
+  }
+
+  /**
+   * Move queued instructions and notes into the history. If the last message
+   * is already a user turn (tool results, or a prompt whose reply was
+   * interrupted), we append to it so roles keep alternating.
    */
   private flushPending() {
-    if (!this.pending.length) return;
-    const text = this.pending.splice(0).join("\n\n");
+    const parts = [...this.notes.splice(0), ...this.pending.splice(0)];
+    if (!parts.length) return;
+    const text = parts.join("\n\n");
     const last = this.messages.at(-1);
 
     if (last?.role === "user") {
@@ -146,4 +190,9 @@ export class Agent {
       this.messages.push({ role: "user", content: text });
     }
   }
+}
+
+function searchQuery(input: unknown): string {
+  if (input && typeof input === "object" && "query" in input && typeof input.query === "string") return input.query;
+  return "";
 }

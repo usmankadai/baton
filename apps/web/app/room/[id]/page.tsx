@@ -4,10 +4,10 @@ import { deriveView } from "@baton/shared";
 import { useParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { Composer } from "@/components/Composer";
+import { Document } from "@/components/Document";
 import { DriverBar } from "@/components/DriverBar";
 import { NameGate } from "@/components/NameGate";
 import { Presence } from "@/components/Presence";
-import { Preview } from "@/components/Preview";
 import { Scrubber } from "@/components/Scrubber";
 import { Timeline } from "@/components/Timeline";
 import { useRoom } from "@/lib/useRoom";
@@ -42,6 +42,8 @@ export default function RoomPage() {
   }
 
   const isDriver = room.me?.id === live.driverId;
+  const firstPrompt = room.events.find((e) => e.kind === "prompt");
+  const title = firstPrompt?.kind === "prompt" ? firstPrompt.text.slice(0, 120) : `Research — room ${id}`;
 
   return (
     <div className="room">
@@ -65,7 +67,15 @@ export default function RoomPage() {
           />
         </section>
         <section className="panel">
-          <Preview html={shown.files["index.html"]} replaying={scrubSeq !== null} />
+          <Document
+            title={title}
+            sections={shown.sections}
+            replaying={scrubSeq !== null}
+            isDriver={isDriver}
+            meId={room.me?.id ?? null}
+            names={live.names}
+            send={room.send}
+          />
         </section>
       </main>
 

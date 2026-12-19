@@ -14,6 +14,8 @@ export const config = {
   maxTurnsPerRoom: Number(process.env.MAX_TURNS_PER_ROOM ?? 40),
   /** Model calls all rooms together may make per UTC day. */
   maxTurnsPerDay: Number(process.env.MAX_TURNS_PER_DAY ?? 300),
+  /** Web searches the agent may run in one turn. Each costs money on top of tokens. */
+  maxSearchesPerTurn: Number(process.env.MAX_SEARCHES_PER_TURN ?? 5),
 };
 
 export const COLORS = ["#e4572e", "#29335c", "#f3a712", "#669bbc", "#7b2cbf", "#2a9d8f", "#d62828"];

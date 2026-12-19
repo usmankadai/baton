@@ -13,6 +13,7 @@ type Props = {
 export function Timeline({ events, upTo, names, liveText }: Props) {
   const endRef = useRef<HTMLDivElement>(null);
   const shown = events.filter((e) => e.seq <= upTo);
+  const titles = sectionTitles(events);
   const following = upTo === Infinity;
 
   useEffect(() => {
@@ -22,7 +23,7 @@ export function Timeline({ events, upTo, names, liveText }: Props) {
   return (
     <ol className="timeline">
       {shown.map((e) => {
-        const row = describe(e, names);
+        const row = describe(e, names, titles);
         return row ? (
           <li key={e.seq} className={`row ${row.tone}`}>
             <span className="who">{row.who}</span>
@@ -43,8 +44,12 @@ export function Timeline({ events, upTo, names, liveText }: Props) {
 
 type Row = { who: string; text: string; tone: string };
 
-function describe(e: RoomEvent, names: Record<string, string>): Row | null {
+/** The section tools show up as section rows below, so their raw tool calls are hidden. */
+const QUIET_TOOLS = new Set(["begin_section", "write_section"]);
+
+function describe(e: RoomEvent, names: Record<string, string>, titles: Map<string, string>): Row | null {
   const who = (id: string | null) => (id ? names[id] ?? "someone" : "agent");
+  const titleOf = (id: string) => `“${titles.get(id) ?? "a section"}”`;
 
   switch (e.kind) {
     case "joined":
@@ -60,9 +65,22 @@ function describe(e: RoomEvent, names: Record<string, string>): Row | null {
     case "agent_text":
       return { who: "agent", text: e.text, tone: "agent" };
     case "tool_call":
-      return { who: "agent", text: `⚙ ${e.name}${toolTarget(e.input)}`, tone: "tool" };
+      if (QUIET_TOOLS.has(e.name)) return null;
+      return { who: "agent", text: e.name === "read_document" ? "⚙ read the document" : `⚙ ${e.name}`, tone: "tool" };
     case "tool_result":
       return e.isError ? { who: "agent", text: `✕ ${e.output}`, tone: "error" } : null;
+    case "search_ran":
+      return { who: "agent", text: `🔎 ${e.query || "web search"} · ${e.urls.length} results`, tone: "tool" };
+    case "section_locked":
+      return { who: "agent", text: `✎ writing ${titleOf(e.sectionId)}`, tone: "tool" };
+    case "section_written":
+      return { who: "agent", text: `✓ wrote ${titleOf(e.sectionId)} · ${e.sources.length} sources`, tone: "agent" };
+    case "section_edited":
+      return { who: who(e.actor), text: `edited ${titleOf(e.sectionId)}`, tone: "human" };
+    case "section_deleted":
+      return { who: who(e.actor), text: `deleted ${titleOf(e.sectionId)}`, tone: "human" };
+    case "section_moved":
+      return { who: who(e.actor), text: `moved ${titleOf(e.sectionId)}`, tone: "system" };
     case "control_requested":
       return { who: "", text: `${who(e.participantId)} asked for control`, tone: "system" };
     case "control_changed":
@@ -80,7 +98,12 @@ function describe(e: RoomEvent, names: Record<string, string>): Row | null {
   }
 }
 
-function toolTarget(input: unknown) {
-  if (input && typeof input === "object" && "path" in input) return ` ${String(input.path)}`;
-  return "";
+
+/** Latest title of every section in the log, so rows about deleted sections still read well. */
+function sectionTitles(events: RoomEvent[]): Map<string, string> {
+  const titles = new Map<string, string>();
+  for (const e of events) {
+    if (e.kind === "section_locked" || e.kind === "section_written") titles.set(e.sectionId, e.title);
+  }
+  return titles;
 }
