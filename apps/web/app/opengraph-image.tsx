@@ -1,5 +1,5 @@
 import { ImageResponse } from "next/og";
-import { Mark, TAGLINE } from "./brand";
+import { Logo, TAGLINE } from "./brand";
 
 export const alt = "Baton: live AI research rooms";
 export const size = { width: 1200, height: 630 };
@@ -11,7 +11,7 @@ export default function OpenGraphImage() {
     (
       <div style={{ width: "100%", height: "100%", background: "#f7f6f3", display: "flex", flexDirection: "column", justifyContent: "center", padding: 96 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 32 }}>
-          <Mark size={120} />
+          <Logo height={130} />
           <div style={{ fontSize: 104, fontWeight: 700, color: "#1d1d1f" }}>Baton</div>
         </div>
         <div style={{ fontSize: 46, color: "#1d1d1f", marginTop: 48, lineHeight: 1.25, maxWidth: 960 }}>{TAGLINE}</div>

@@ -1,22 +1,20 @@
-/** The Baton mark (a passed baton) as JSX, for the generated icon and share images. */
-export function Mark({ size }: { size: number }) {
-  return (
-    <div style={{ width: size, height: size, borderRadius: size * 0.22, background: "#e4572e", display: "flex", position: "relative" }}>
-      <div
-        style={{
-          position: "absolute",
-          left: size * 0.42,
-          top: size * 0.125,
-          width: size * 0.16,
-          height: size * 0.75,
-          borderRadius: size * 0.08,
-          background: "#ffffff",
-          transform: "rotate(40deg)",
-        }}
-      />
-      <div style={{ position: "absolute", left: size * 0.625, top: size * 0.19, width: size * 0.19, height: size * 0.19, borderRadius: size, background: "#29335c" }} />
-    </div>
-  );
+import { BATON_PASS_ART } from "@/components/batonPassArt";
+
+/** The full baton-pass logo, still, as an SVG data URI that ImageResponse can draw as an image. */
+function logoUri(viewBox: string) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}">${BATON_PASS_ART.replaceAll("__ID__", "img")}</svg>`;
+  return `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
+}
+
+/** The whole logo in its own proportions (about 2:1). */
+export function Logo({ height }: { height: number }) {
+  const width = Math.round((height * 270) / 130);
+  return <img src={logoUri("0 10 270 130")} width={width} height={height} alt="" />;
+}
+
+/** The whole logo centred in a square, for app icons. */
+export function SquareLogo({ size }: { size: number }) {
+  return <img src={logoUri("-6 -62 282 282")} width={size} height={size} alt="" />;
 }
 
 export const SITE_URL = "https://baton.usmankadai.dev";
